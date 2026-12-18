@@ -1,0 +1,1501 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>耶誕樹 - 3D Tree QR Code</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0E1A33;
+      color: #333;
+      touch-action: none;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 1;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    #qrcode-hidden {
+      display: none;
+    }
+
+    /* 頂部 Header */
+    .header-bar {
+      position: absolute;
+      top: 20px;
+      left: 0;
+      width: 100%;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+    }
+    .logo-container {
+      border: 2px dashed #E0BA38;
+      border-radius: 8px;
+      padding: 4px 16px;
+      background: rgba(255,255,255,0.6);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .logo-text {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #222;
+    }
+    .tag-badge {
+      margin-top: 6px;
+      background: #F8D849;
+      color: #333;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 3px 10px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+    }
+
+    /* 底部 UI 控制區 */
+    .ui-bottom-container {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      width: 92%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+    .url-input-wrapper {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(8px);
+      border: 1px solid #E5E0D8;
+      border-radius: 16px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+    }
+    .url-input-wrapper input {
+      width: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: 15px;
+      color: #333;
+    }
+    .btn-share {
+      width: 48px;
+      height: 48px;
+      background: #C62828;
+      border: none;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(198,40,40,0.4);
+      transition: all 0.2s;
+    }
+    .btn-share:hover {
+      background: #A71D1D;
+    }
+
+    .controls-row {
+      display: flex;
+      gap: 6px;
+    }
+    .btn-season {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(8px);
+      border: 1px solid #E5E0D8;
+      border-radius: 16px;
+      padding: 8px 2px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 12px;
+      color: #555;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-season.active {
+      background: #EBE3D3;
+      border-color: #D8CEBB;
+      color: #222;
+      font-weight: bold;
+    }
+
+    .color-picker-wrapper {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(8px);
+      border: 1px solid #E5E0D8;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .color-picker-input {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .color-preview-circle {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid #FFF;
+      box-shadow: 0 0 4px rgba(0,0,0,0.2);
+      background: #2E8B3A;
+    }
+
+    .btn-view {
+      position: absolute;
+      top: 20px;
+      right: 16px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(8px);
+      border: 1px solid #E5E0D8;
+      border-radius: 16px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: bold;
+      color: #333;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      transition: all 0.2s;
+    }
+    .btn-view:hover { background: #fff; }
+    .btn-view.flat { background: #C62828; border-color: #C62828; color: #fff; }
+
+    #arVideo {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; z-index: 0; display: none; background: #000;
+    }
+    .btn-ar { top: 72px; }
+    .ar-bar {
+      position: absolute; bottom: 28px; left: 0; width: 100%; z-index: 12;
+      display: none; align-items: center; justify-content: center; gap: 36px;
+    }
+    .ar-side {
+      width: 52px; height: 52px; border-radius: 50%; border: none; cursor: pointer;
+      background: rgba(0,0,0,0.5); color: #fff; font-size: 22px;
+      backdrop-filter: blur(6px);
+    }
+    .ar-shutter {
+      width: 76px; height: 76px; border-radius: 50%; cursor: pointer;
+      background: #fff; border: 5px solid rgba(255,255,255,0.5); background-clip: padding-box;
+      box-shadow: 0 0 0 3px #C62828;
+    }
+    .ar-shutter:active { transform: scale(0.92); }
+    body.ar-on .ui-bottom-container, body.ar-on .header-bar, body.ar-on #btnView, body.ar-on #btnAR { display: none; }
+    body.ar-on .ar-bar, body.ar-on #arVideo { display: flex; }
+    body.ar-on #arVideo { display: block; }
+    #photoPreview {
+      position: absolute; inset: 0; z-index: 30; display: none; flex-direction: column;
+      align-items: center; justify-content: center; gap: 16px; background: rgba(0,0,0,0.85);
+    }
+    #photoPreview img { max-width: 88%; max-height: 72%; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.5); }
+    #photoPreview .row { display: flex; gap: 10px; }
+    #photoPreview button {
+      border: none; border-radius: 14px; padding: 11px 18px; font-size: 14px; font-weight: bold;
+      background: #fff; color: #222; cursor: pointer;
+    }
+    #photoPreview button.primary { background: #C62828; color: #fff; }
+
+    svg {
+      fill: currentColor;
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+
+  <div class="header-bar">
+    <div class="logo-container">
+      <div class="logo-text">耶誕樹</div>
+    </div>
+    <div class="tag-badge">
+      🎄 Merry Christmas
+    </div>
+  </div>
+
+  <video id="arVideo" playsinline muted autoplay></video>
+  <button class="btn-view" id="btnView" onclick="toggleView()">🔍 上視圖</button>
+  <button class="btn-view btn-ar" id="btnAR" onclick="startAR()">📷 AR 拍照</button>
+  <div class="ar-bar">
+    <button class="ar-side" title="切換前後鏡頭" onclick="flipCamera()">🔄</button>
+    <button class="ar-shutter" title="拍照" onclick="capturePhoto()"></button>
+    <button class="ar-side" title="離開 AR" onclick="stopAR()">✕</button>
+  </div>
+  <div id="photoPreview">
+    <img id="photoImg" alt="耶誕樹合照">
+    <div class="row">
+      <button class="primary" onclick="savePhoto()">💾 儲存</button>
+      <button onclick="sharePhoto()">📤 分享</button>
+      <button onclick="closePreview()">繼續拍</button>
+    </div>
+  </div>
+
+  <div id="canvas-container"></div>
+  <div id="qrcode-hidden"></div>
+
+  <div class="ui-bottom-container">
+    <div class="input-row">
+      <div class="url-input-wrapper">
+        <input type="url" id="urlInput" placeholder="https://..." oninput="handleUrlInputChange()" />
+      </div>
+      <button class="btn-share" title="分享帶有此網址的連結" onclick="shareCurrentUrl()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+          <polyline points="16 6 12 2 8 6"></polyline>
+          <line x1="12" y1="2" x2="12" y2="15"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="controls-row">
+      <button class="btn-season active" onclick="setSeason('classic', this)">🎄 經典綠</button>
+      <button class="btn-season" onclick="setSeason('pine', this)">🌲 松針綠</button>
+      <button class="btn-season" onclick="setSeason('ice', this)">❄️ 冰藍</button>
+      <button class="btn-season" onclick="setSeason('ruby', this)">🍎 聖誕紅</button>
+
+      <div class="color-picker-wrapper" title="自選顏色">
+        <div class="color-preview-circle" id="colorPreview"></div>
+        <input type="color" class="color-picker-input" id="customColorInput" value="#2E8B3A" onchange="setCustomColor(this.value)">
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let scene, camera, renderer, groundMesh, qrTreeGroup;
+    let qrCanvas, qrTexture, instancedLeaves;
+    let leafTransforms = []; 
+    let butterflies = [];
+    let fallingLeaves = []; 
+    let snowParticles, snowGeometry;
+    let snowVelocities = [];
+    let hamsterGroup, dogGroup, dogHeadObj, dogTail, dogLegs = []; 
+    let isFlatView = false;
+    let transitionProgress = 0;
+
+    let cameraAngleX = 0;
+    let cameraAngleY = 0.4;
+    let cameraDistance = 16;
+    let isDragging = false;
+    let previousTouchDist = 0;
+    let previousTouchAngle = 0;
+    let lastMouseX = 0, lastMouseY = 0;
+    
+    let animalVirtualTime = 0;
+    let lastRealTime = 0;
+
+    const seasons = {
+      classic: { leaf: 0x2E8B3A, trunk: 0x5D4037, bg: 0x0E1A33, butterfly: 0xFFD700, shadowBg: '#E8EEF4', seasonColor: [46, 139, 58] },
+      pine:    { leaf: 0x1B5E3A, trunk: 0x4E342E, bg: 0x0E1A33, butterfly: 0xFFD700, shadowBg: '#E8EEF4', seasonColor: [27, 94, 58] },
+      ice:     { leaf: 0x3F8FC7, trunk: 0x5D4037, bg: 0x0E1A33, butterfly: 0xFFD700, shadowBg: '#E8EEF4', seasonColor: [63, 143, 199] },
+      ruby:    { leaf: 0xC62828, trunk: 0x5D4037, bg: 0x0E1A33, butterfly: 0xFFD700, shadowBg: '#E8EEF4', seasonColor: [198, 40, 40] }
+    };
+    let currentSeason = 'classic';
+    let xmasLights = [], xmasStar = null, xmasDecor = null;
+    let customLeafColor = null;
+
+    let cherryGeo = null;
+    let mapleGeo = null;
+
+    // 從網址參數讀取 URL 並且初始填入
+    function initUrlFromQuery() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const paramUrl = urlParams.get('url');
+      const inputEl = document.getElementById('urlInput');
+
+      if (paramUrl) {
+        inputEl.value = paramUrl;
+      } else {
+        inputEl.value = "https://www.yam.com";
+      }
+    }
+
+    // 當使用者編輯 URL 輸入框時的處理
+    function handleUrlInputChange() {
+      let inputUrl = document.getElementById('urlInput').value.trim();
+      if (!inputUrl) inputUrl = "https://www.yam.com";
+
+      // 更新瀏覽器網址列 (不刷新頁面)
+      const newSearch = new URLSearchParams(window.location.search);
+      newSearch.set('url', inputUrl);
+      const newRelativePathQuery = window.location.pathname + '?' + newSearch.toString();
+      window.history.replaceState(null, '', newRelativePathQuery);
+
+      updateQRCodeAndTree();
+    }
+
+    // 分享連結功能
+    function shareCurrentUrl() {
+      const inputUrl = document.getElementById('urlInput').value.trim() || "https://www.yam.com";
+      
+      const shareUrl = new URL(window.location.href);
+      shareUrl.searchParams.set('url', inputUrl);
+      const finalShareLink = shareUrl.toString();
+
+      if (navigator.share) {
+        navigator.share({
+          title: '耶誕樹 - 3D Tree QR Code',
+          text: '查看我的耶誕樹 QR Code：',
+          url: finalShareLink
+        }).catch(err => {
+          console.log('取消分享或不支援分享 API', err);
+        });
+      } else {
+        // 退回機制：自動複製連結到剪貼簿
+        navigator.clipboard.writeText(finalShareLink).then(() => {
+          alert('已複製帶有此網址的耶誕樹連結！可以貼上分享給朋友。');
+        }).catch(() => {
+          prompt('請複製以下連結分享：', finalShareLink);
+        });
+      }
+    }
+
+    function initScene() {
+      initUrlFromQuery();
+      const container = document.getElementById('canvas-container');
+      
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(seasons[currentSeason].bg);
+
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+      
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      dirLight.position.set(12, 24, 12);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      scene.add(dirLight);
+
+      cherryGeo = createSakuraPetalGeometry();
+      mapleGeo = createMapleLeafGeometry();
+
+      createGround();
+      createButterflies(0);
+      createFallingLeavesSystem(0);
+      createSnowSystem(400);
+      createAnimals();
+      setupGestureControls(container);
+      container.addEventListener('wheel', (e) => {
+        cameraDistance = Math.max(8, Math.min(28, cameraDistance + e.deltaY * 0.01));
+      }, { passive: true });
+      
+      qrTreeGroup = new THREE.Group();
+      scene.add(qrTreeGroup);
+
+      window.addEventListener('resize', onWindowResize);
+
+      updateQRCodeAndTree();
+      animate();
+    }
+
+    function createSakuraPetalGeometry() {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, -0.08);
+      shape.bezierCurveTo(-0.06, -0.04, -0.09, 0.04, -0.05, 0.09);
+      shape.lineTo(-0.01, 0.07);
+      shape.lineTo(0.01, 0.07);
+      shape.lineTo(0.05, 0.09);
+      shape.bezierCurveTo(0.09, 0.04, 0.06, -0.04, 0, -0.08);
+      return new THREE.ShapeGeometry(shape);
+    }
+
+    function createMapleLeafGeometry() {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, -0.12);
+      shape.lineTo(0.02, -0.04);
+      shape.lineTo(0.08, -0.06);
+      shape.lineTo(0.05, -0.01);
+      shape.lineTo(0.12, 0.03);
+      shape.lineTo(0.05, 0.05);
+      shape.lineTo(0.07, 0.08);
+      shape.lineTo(0.02, 0.07);
+      shape.lineTo(0, 0.14);
+      shape.lineTo(-0.02, 0.07);
+      shape.lineTo(-0.07, 0.08);
+      shape.lineTo(-0.05, 0.05);
+      shape.lineTo(-0.12, 0.03);
+      shape.lineTo(-0.05, -0.01);
+      shape.lineTo(-0.08, -0.06);
+      shape.lineTo(-0.02, -0.04);
+      shape.lineTo(0, -0.12);
+      return new THREE.ShapeGeometry(shape);
+    }
+
+    function createGround() {
+      const geometry = new THREE.PlaneGeometry(10, 10);
+      const material = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.1 });
+      groundMesh = new THREE.Mesh(geometry, material);
+      groundMesh.rotation.x = -Math.PI / 2;
+      groundMesh.receiveShadow = true;
+      scene.add(groundMesh);
+    }
+
+    function createAnimals() {
+      // 1. 迷你黃色倉鼠
+      hamsterGroup = new THREE.Group();
+      const yellowMat = new THREE.MeshStandardMaterial({ color: 0xF39C12, roughness: 0.6 });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.6 });
+      const pinkMat = new THREE.MeshStandardMaterial({ color: 0xFFB6C1 });
+      const blackMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), yellowMat);
+      body.scale.set(1, 0.85, 1.1);
+      body.position.y = 0.14;
+      body.castShadow = true;
+      hamsterGroup.add(body);
+
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), whiteMat);
+      belly.position.set(0, 0.11, 0.08);
+      hamsterGroup.add(belly);
+
+      [-0.08, 0.08].forEach(x => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), pinkMat);
+        ear.position.set(x, 0.26, -0.02);
+        hamsterGroup.add(ear);
+      });
+
+      [-0.05, 0.05].forEach(x => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), blackMat);
+        eye.position.set(x, 0.18, 0.15);
+        hamsterGroup.add(eye);
+      });
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), pinkMat);
+      nose.position.set(0, 0.15, 0.17);
+      hamsterGroup.add(nose);
+
+      hamsterGroup.scale.set(0.25, 0.25, 0.25);
+      scene.add(hamsterGroup);
+
+      // 2. 乳牛花紋風格狗狗
+      dogGroup = new THREE.Group();
+      dogLegs = [];
+
+      const cowWhiteMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.7 }); 
+      const cowBlackMat = new THREE.MeshStandardMaterial({ color: 0x1A1A1A, roughness: 0.7 }); 
+
+      const dogBody = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.52, 14), cowWhiteMat);
+      dogBody.rotation.x = Math.PI / 2.2;
+      dogBody.position.set(0, 0.24, 0);
+      dogBody.castShadow = true;
+      dogGroup.add(dogBody);
+
+      const spotMat = cowBlackMat;
+      const spot1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.04), spotMat);
+      spot1.position.set(0.05, 0.26, 0.05);
+      spot1.rotation.y = 0.3;
+      dogGroup.add(spot1);
+
+      const spot2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.05), spotMat);
+      spot2.position.set(-0.04, 0.22, -0.1);
+      dogGroup.add(spot2);
+
+      const spot3 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.04), spotMat);
+      spot3.position.set(0.03, 0.20, -0.18);
+      dogGroup.add(spot3);
+
+      dogHeadObj = new THREE.Group();
+      const dogHead = new THREE.Mesh(new THREE.SphereGeometry(0.10, 16, 16), cowWhiteMat);
+      dogHead.position.set(0, 0.40, 0.20);
+      dogHead.castShadow = true;
+      dogHeadObj.add(dogHead);
+
+      const headSpot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), spotMat);
+      headSpot.scale.set(1, 0.8, 1.2);
+      headSpot.position.set(0.04, 0.44, 0.22);
+      dogHeadObj.add(headSpot);
+
+      const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.16, 12), cowWhiteMat);
+      muzzle.rotation.x = Math.PI / 2;
+      muzzle.position.set(0, 0.36, 0.30);
+      dogHeadObj.add(muzzle);
+
+      const dogNose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), cowBlackMat);
+      dogNose.position.set(0, 0.38, 0.37);
+      dogHeadObj.add(dogNose);
+
+      [-0.04, 0.04].forEach(x => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), cowBlackMat);
+        eye.position.set(x, 0.44, 0.27);
+        dogHeadObj.add(eye);
+      });
+
+      const earLeft = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.10, 0.025), cowBlackMat);
+      earLeft.position.set(-0.08, 0.41, 0.18);
+      earLeft.rotation.z = 0.2;
+      earLeft.rotation.x = 0.2;
+      dogHeadObj.add(earLeft);
+
+      const earRight = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.10, 0.025), cowWhiteMat);
+      earRight.position.set(0.08, 0.41, 0.18);
+      earRight.rotation.z = -0.2;
+      earRight.rotation.x = 0.2;
+      dogHeadObj.add(earRight);
+
+      dogGroup.add(dogHeadObj);
+
+      const legPositions = [
+        { x: -0.06, y: 0.12, z: 0.18 },
+        { x: 0.06, y: 0.12, z: 0.18 },
+        { x: -0.06, y: 0.12, z: -0.16 },
+        { x: 0.06, y: 0.12, z: -0.16 }
+      ];
+
+      legPositions.forEach((p) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.016, 0.24, 10), cowWhiteMat);
+        leg.position.set(p.x, p.y, p.z);
+        dogGroup.add(leg);
+        dogLegs.push(leg);
+      });
+
+      dogTail = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.008, 0.24, 8), cowWhiteMat);
+      dogTail.position.set(0, 0.29, -0.28);
+      dogTail.rotation.x = -Math.PI / 4;
+      dogGroup.add(dogTail);
+
+      dogGroup.scale.set(0.85, 0.85, 0.85);
+      scene.add(dogGroup);
+    }
+
+    function updateAnimals(realTime, delta) {
+      const showAnimals = transitionProgress < 0.8;
+      if (hamsterGroup) hamsterGroup.visible = showAnimals;
+      if (dogGroup) dogGroup.visible = showAnimals;
+
+      if (!showAnimals) return;
+
+      const chaseRadius = 1.4;
+      const cycleDuration = 9;  
+      const runDuration = 6;    
+      const cycleTime = realTime % cycleDuration;
+      const isResting = cycleTime > runDuration;
+
+      if (!isResting) {
+        animalVirtualTime += delta * 2.5;
+      }
+
+      const hamsterAngle = animalVirtualTime + 0.65; 
+      const dogAngle = animalVirtualTime;
+
+      if (hamsterGroup) {
+        const hx = Math.sin(hamsterAngle) * chaseRadius;
+        const hz = Math.cos(hamsterAngle) * chaseRadius;
+
+        if (!isResting) {
+          const hBounce = Math.abs(Math.sin(realTime * 14)) * 0.12;
+          hamsterGroup.position.set(hx, hBounce, hz);
+          hamsterGroup.rotation.y = hamsterAngle + Math.PI / 2;
+
+          const squash = 1 + Math.sin(realTime * 28) * 0.08;
+          hamsterGroup.scale.set(0.25 * squash, 0.25 * (2 - squash), 0.25 * squash);
+        } else {
+          hamsterGroup.position.set(hx, 0, hz);
+          hamsterGroup.rotation.y = hamsterAngle + Math.PI / 2 + Math.sin(realTime * 3) * 0.15;
+          const breath = 0.25 + Math.sin(realTime * 8) * 0.008;
+          hamsterGroup.scale.set(breath, breath, breath);
+        }
+      }
+
+      if (dogGroup) {
+        const dx = Math.sin(dogAngle) * chaseRadius;
+        const dz = Math.cos(dogAngle) * chaseRadius;
+
+        if (!isResting) {
+          const runCycle = realTime * 14; 
+          const runSin = Math.sin(runCycle);
+          const runCos = Math.cos(runCycle);
+
+          const dBounce = Math.max(0, runSin) * 0.22;
+          dogGroup.position.set(dx, dBounce, dz);
+          dogGroup.rotation.y = dogAngle + Math.PI / 2;
+          dogGroup.rotation.x = runCos * 0.25 + 0.08; 
+          dogGroup.rotation.z = Math.sin(realTime * 7) * 0.05; 
+
+          if (dogLegs.length === 4) {
+            const frontLegAngle = runSin * 0.85;
+            const backLegAngle = -runSin * 0.85;
+
+            dogLegs[0].rotation.x = frontLegAngle + 0.1;
+            dogLegs[1].rotation.x = frontLegAngle - 0.1;
+            dogLegs[2].rotation.x = backLegAngle - 0.1;
+            dogLegs[3].rotation.x = backLegAngle + 0.1;
+          }
+
+          if (dogTail) {
+            dogTail.rotation.y = Math.sin(realTime * 22) * 0.7;
+            dogTail.rotation.x = -Math.PI / 4 + runCos * 0.2;
+          }
+
+          if (dogHeadObj) dogHeadObj.position.y = 0;
+        } else {
+          dogGroup.position.set(dx, 0, dz);
+          dogGroup.rotation.y = dogAngle + Math.PI / 2;
+          dogGroup.rotation.x = 0.05; 
+          dogGroup.rotation.z = 0;
+
+          dogLegs.forEach(leg => leg.rotation.x = 0);
+
+          if (dogHeadObj) {
+            dogHeadObj.position.y = Math.sin(realTime * 10) * 0.02;
+          }
+
+          if (dogTail) {
+            dogTail.rotation.y = Math.sin(realTime * 4) * 0.3;
+            dogTail.rotation.x = -Math.PI / 4.5;
+          }
+        }
+      }
+    }
+
+    function createSnowSystem(count = 300) {
+      snowGeometry = new THREE.BufferGeometry();
+      const positions = new Float32Array(count * 3);
+      snowVelocities = [];
+
+      for (let i = 0; i < count; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 10;
+        positions[i * 3 + 1] = Math.random() * 8 + 0.5;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 10;
+
+        snowVelocities.push({
+          y: 0.015 + Math.random() * 0.025,
+          x: (Math.random() - 0.5) * 0.01,
+          z: (Math.random() - 0.5) * 0.01
+        });
+      }
+
+      snowGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+      const snowMaterial = new THREE.PointsMaterial({
+        color: 0xFFFFFF,
+        size: 0.08,
+        transparent: true,
+        opacity: 0.85
+      });
+
+      snowParticles = new THREE.Points(snowGeometry, snowMaterial);
+      snowParticles.visible = true;
+      scene.add(snowParticles);
+    }
+
+    function updateSnowSystem(time) {
+      if (!snowParticles || transitionProgress > 0.5) {
+        if (snowParticles) snowParticles.visible = false;
+        return;
+      }
+
+      snowParticles.visible = true;
+      const positions = snowGeometry.attributes.position.array;
+
+      for (let i = 0; i < snowVelocities.length; i++) {
+        positions[i * 3 + 1] -= snowVelocities[i].y;
+        positions[i * 3] += Math.sin(time + i) * 0.005 + snowVelocities[i].x;
+        positions[i * 3 + 2] += Math.cos(time + i) * 0.005 + snowVelocities[i].z;
+
+        if (positions[i * 3 + 1] <= 0.1) {
+          positions[i * 3 + 1] = 7.5 + Math.random() * 1.5;
+          positions[i * 3] = (Math.random() - 0.5) * 10;
+          positions[i * 3 + 2] = (Math.random() - 0.5) * 10;
+        }
+      }
+
+      snowGeometry.attributes.position.needsUpdate = true;
+    }
+
+    function createWingShape() {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      shape.bezierCurveTo(0.1, 0.15, 0.25, 0.22, 0.28, 0.12);
+      shape.bezierCurveTo(0.3, 0.05, 0.2, -0.02, 0.08, -0.02);
+      shape.bezierCurveTo(0.18, -0.06, 0.2, -0.18, 0.1, -0.2);
+      shape.bezierCurveTo(0.02, -0.22, 0, -0.08, 0, 0);
+      return shape;
+    }
+
+    function createButterflies(count = 12) {
+      butterflies.forEach(b => scene.remove(b.group));
+      butterflies = [];
+
+      const wingShape = createWingShape();
+      const wingGeo = new THREE.ShapeGeometry(wingShape);
+      const bodyGeo = new THREE.CylinderGeometry(0.012, 0.008, 0.22, 6);
+      bodyGeo.rotateX(Math.PI / 2);
+
+      for (let i = 0; i < count; i++) {
+        const butterflyGroup = new THREE.Group();
+        const wingMat = new THREE.MeshBasicMaterial({ 
+          color: seasons[currentSeason].butterfly, 
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.95 
+        });
+
+        const bodyMesh = new THREE.Mesh(bodyGeo, new THREE.MeshBasicMaterial({ color: 0x333333 }));
+        butterflyGroup.add(bodyMesh);
+
+        const leftWing = new THREE.Mesh(wingGeo, wingMat);
+        const rightWing = new THREE.Mesh(wingGeo, wingMat);
+        rightWing.scale.x = -1;
+
+        butterflyGroup.add(leftWing);
+        butterflyGroup.add(rightWing);
+
+        const radius = 0.8 + Math.random() * 1.8; 
+        const angle = Math.random() * Math.PI * 2; 
+        const speed = 0.01 + Math.random() * 0.015;
+        const yBase = 0.3 + Math.random() * 2.5; 
+
+        butterflyGroup.position.set(Math.cos(angle) * radius, yBase, Math.sin(angle) * radius);
+        scene.add(butterflyGroup);
+
+        butterflies.push({
+          group: butterflyGroup,
+          leftWing: leftWing,
+          rightWing: rightWing,
+          radius: radius,
+          angle: angle,
+          speed: speed,
+          yBase: yBase,
+          flapSpeed: 12 + Math.random() * 8,
+          wobbleOffset: Math.random() * 10
+        });
+      }
+    }
+
+    function createFallingLeavesSystem(count = 35) {
+      fallingLeaves.forEach(l => scene.remove(l.mesh));
+      fallingLeaves = [];
+
+      let currentGeo = cherryGeo;
+      if (currentSeason === 'autumn') currentGeo = mapleGeo;
+
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: seasons[currentSeason].leaf,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.9
+        });
+
+        const mesh = new THREE.Mesh(currentGeo, mat);
+        resetFallingLeaf(mesh);
+        scene.add(mesh);
+
+        fallingLeaves.push({
+          mesh: mesh,
+          speedY: 0.012 + Math.random() * 0.018,
+          rotSpeedX: (Math.random() - 0.5) * 0.06,
+          rotSpeedY: (Math.random() - 0.5) * 0.06,
+          rotSpeedZ: (Math.random() - 0.5) * 0.06,
+          swingFreq: 1.2 + Math.random() * 1.8,
+          swingAmp: 0.008 + Math.random() * 0.012,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function resetFallingLeaf(mesh) {
+      const radius = Math.random() * 2.2;
+      const angle = Math.random() * Math.PI * 2;
+      mesh.position.set(
+        Math.cos(angle) * radius,
+        3.2 + Math.random() * 2.0,
+        Math.sin(angle) * radius
+      );
+      mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    }
+
+    function updateFallingLeaves(time) {
+      const isFallingSeason = (currentSeason === 'spring' || currentSeason === 'autumn') && transitionProgress < 0.5;
+
+      fallingLeaves.forEach(leaf => {
+        leaf.mesh.visible = isFallingSeason;
+        if (!isFallingSeason) return;
+
+        leaf.mesh.position.y -= leaf.speedY;
+        leaf.mesh.position.x += Math.sin(time * leaf.swingFreq + leaf.phase) * leaf.swingAmp;
+        leaf.mesh.position.z += Math.cos(time * leaf.swingFreq + leaf.phase) * leaf.swingAmp;
+
+        leaf.mesh.rotation.x += leaf.rotSpeedX;
+        leaf.mesh.rotation.y += leaf.rotSpeedY;
+        leaf.mesh.rotation.z += leaf.rotSpeedZ;
+
+        if (leaf.mesh.position.y <= 0.05) {
+          resetFallingLeaf(leaf.mesh);
+        }
+      });
+    }
+
+    function setupGestureControls(element) {
+      let touchStartDistance = 0;
+      let hasMoved = false;
+
+      element.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        hasMoved = false;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const deltaX = e.clientX - lastMouseX;
+        const deltaY = e.clientY - lastMouseY;
+        if (Math.abs(deltaX) > 2 || Math.abs(deltaY) > 2) hasMoved = true;
+
+        cameraAngleX -= deltaX * 0.008;
+        cameraAngleY = Math.max(0.1, Math.min(Math.PI / 2 - 0.05, cameraAngleY + deltaY * 0.008));
+
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        if (isDragging && !hasMoved && e.target === element) {
+          toggleView();
+        }
+        isDragging = false;
+      });
+
+      element.addEventListener('touchstart', (e) => {
+        hasMoved = false;
+        if (e.touches.length === 1) {
+          isDragging = true;
+          lastMouseX = e.touches[0].clientX;
+          lastMouseY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          isDragging = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          touchStartDistance = Math.sqrt(dx * dx + dy * dy);
+          previousTouchAngle = Math.atan2(dy, dx);
+        }
+      }, { passive: true });
+
+      element.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1 && isDragging) {
+          const deltaX = e.touches[0].clientX - lastMouseX;
+          const deltaY = e.touches[0].clientY - lastMouseY;
+          if (Math.abs(deltaX) > 2 || Math.abs(deltaY) > 2) hasMoved = true;
+
+          cameraAngleX -= deltaX * 0.008;
+          cameraAngleY = Math.max(0.1, Math.min(Math.PI / 2 - 0.05, cameraAngleY + deltaY * 0.008));
+
+          lastMouseX = e.touches[0].clientX;
+          lastMouseY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          hasMoved = true;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const distance = Math.sqrt(dx * dx + dy * dy);
+          const factor = touchStartDistance / distance;
+          
+          cameraDistance = Math.max(8, Math.min(28, cameraDistance * (factor > 1 ? 1.02 : 0.98)));
+          touchStartDistance = distance;
+
+          const currentAngle = Math.atan2(dy, dx);
+          const angleDelta = currentAngle - previousTouchAngle;
+          cameraAngleX -= angleDelta;
+          previousTouchAngle = currentAngle;
+        }
+      }, { passive: true });
+
+      element.addEventListener('touchend', (e) => {
+        if (!hasMoved && e.touches.length === 0) {
+          toggleView();
+        }
+        if (e.touches.length < 2) touchStartDistance = 0;
+        if (e.touches.length === 0) isDragging = false;
+      });
+    }
+
+    function updateQRCodeAndTree() {
+      const url = document.getElementById('urlInput').value.trim() || "https://www.yam.com";
+      const qrContainer = document.getElementById('qrcode-hidden');
+      qrContainer.innerHTML = '';
+
+      new QRCode(qrContainer, {
+        text: url,
+        width: 256,
+        height: 256,
+        correctLevel: QRCode.CorrectLevel.H
+      });
+
+      setTimeout(() => {
+        const generatedCanvas = qrContainer.querySelector('canvas');
+        if (generatedCanvas) {
+          qrCanvas = generatedCanvas;
+          updateGroundTexture(generatedCanvas);
+          buildTreeFromQR(generatedCanvas);
+        }
+      }, 50);
+    }
+
+    function updateGroundTexture(canvas) {
+      const processedCanvas = document.createElement('canvas');
+      processedCanvas.width = canvas.width;
+      processedCanvas.height = canvas.height;
+      const pCtx = processedCanvas.getContext('2d');
+      
+      let sColor = seasons[currentSeason].seasonColor;
+      if (customLeafColor) {
+        const hex = customLeafColor.replace('#', '');
+        sColor = [parseInt(hex.substr(0, 2), 16), parseInt(hex.substr(2, 2), 16), parseInt(hex.substr(4, 2), 16)];
+      }
+      
+      pCtx.fillStyle = seasons[currentSeason].shadowBg; 
+      pCtx.fillRect(0, 0, processedCanvas.width, processedCanvas.height);
+      
+      const tempCanvas = document.createElement('canvas');
+      tempCanvas.width = canvas.width;
+      tempCanvas.height = canvas.height;
+      const tCtx = tempCanvas.getContext('2d');
+      tCtx.drawImage(canvas, 0, 0);
+      const imgData = tCtx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imgData.data;
+
+      const centerX = canvas.width / 2;
+      const centerY = canvas.height / 2;
+      const shadowRadius = canvas.width * 0.28;
+
+      for (let y = 0; y < canvas.height; y++) {
+        for (let x = 0; x < canvas.width; x++) {
+          const idx = (y * canvas.width + x) * 4;
+          if (data[idx] < 128) {
+            const dx = x - centerX;
+            const dy = y - centerY;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            pCtx.fillStyle = dist < shadowRadius ? '#666666' : `rgb(${sColor[0]}, ${sColor[1]}, ${sColor[2]})`;
+            pCtx.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+
+      if (qrTexture) qrTexture.dispose();
+      qrTexture = new THREE.CanvasTexture(processedCanvas);
+      groundMesh.material.map = qrTexture;
+      groundMesh.material.needsUpdate = true;
+    }
+
+    function buildTreeFromQR(canvas) {
+      while(qrTreeGroup.children.length > 0){ 
+        const obj = qrTreeGroup.children[0];
+        if (obj.geometry) obj.geometry.dispose();
+        qrTreeGroup.remove(obj); 
+      }
+
+      leafTransforms = [];
+      const ctx = canvas.getContext('2d');
+      const size = canvas.width;
+      const imgData = ctx.getImageData(0, 0, size, size).data;
+
+      const activeLeafColor = customLeafColor || seasons[currentSeason].leaf;
+      const leafMat = new THREE.MeshStandardMaterial({ 
+        color: activeLeafColor, 
+        roughness: 0.5,
+        metalness: 0.05
+      });
+      const trunkMat = new THREE.MeshStandardMaterial({ 
+        color: seasons[currentSeason].trunk, 
+        roughness: 0.85 
+      });
+
+      const trunkGroup = new THREE.Group();
+      trunkGroup.name = "trunk";
+
+      const mainTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 1.3, 14), trunkMat);
+      mainTrunk.position.y = 0.65;
+      mainTrunk.castShadow = true;
+      trunkGroup.add(mainTrunk);
+
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.26, 5.0, 12), trunkMat);
+      core.position.y = 2.5;
+      core.castShadow = true;
+      trunkGroup.add(core);
+
+      const innerMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(activeLeafColor).multiplyScalar(0.45), roughness: 0.9 });
+      for (let i = 0; i < 4; i++) {
+        const r = 2.1 * (1 - i * 0.22);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(r, 1.5, 24), innerMat);
+        cone.position.y = 0.95 + i * 0.95 + 0.75;
+        trunkGroup.add(cone);
+
+        const len = r * 0.95;
+        for (let k = 0; k < 8; k++) {
+          const pivot = new THREE.Group();
+          pivot.position.y = 1.0 + i * 0.95;
+          pivot.rotation.y = (k / 8) * Math.PI * 2 + i * 0.4;
+          const geo = new THREE.CylinderGeometry(0.03, 0.07, len, 6);
+          geo.translate(0, len / 2, 0);
+          const br = new THREE.Mesh(geo, trunkMat);
+          br.rotation.z = -(Math.PI / 2 + 0.3);
+          pivot.add(br);
+          trunkGroup.add(pivot);
+        }
+      }
+
+      const potMat = new THREE.MeshStandardMaterial({ color: 0xB71C1C, roughness: 0.6 });
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.42, 0.42, 20), potMat);
+      pot.position.y = 0.21;
+      pot.castShadow = true;
+      trunkGroup.add(pot);
+      const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.05, 8, 24), new THREE.MeshStandardMaterial({ color: 0xFFC107, metalness: 0.6, roughness: 0.3 }));
+      potRim.rotation.x = Math.PI / 2;
+      potRim.position.y = 0.42;
+      trunkGroup.add(potRim);
+
+      qrTreeGroup.add(trunkGroup);
+
+      let blackPixels = [];
+      const sampleStep = 4; 
+      const maxRadius = 0.42; 
+
+      for (let y = 0; y < size; y += sampleStep) {
+        for (let x = 0; x < size; x += sampleStep) {
+          const index = (y * size + x) * 4;
+          if (imgData[index] < 128) {
+            const nx = (x / size) - 0.5;
+            const ny = (y / size) - 0.5;
+            const dist = Math.sqrt(nx * nx + ny * ny);
+            if (dist <= maxRadius) blackPixels.push({ nx, ny, dist });
+          }
+        }
+      }
+
+      const moduleSize = (10 / (size / sampleStep)); 
+      const cubeGeo = new THREE.BoxGeometry(moduleSize * 1.05, 0.1, moduleSize * 1.05);
+      instancedLeaves = new THREE.InstancedMesh(cubeGeo, leafMat, blackPixels.length);
+      
+      const crownBaseY = 0.9;
+      const crownH = 4.4;
+      const maxCrownRadius = 2.6;
+
+      blackPixels.forEach((pixel) => {
+        const normalizedDist = pixel.dist / maxRadius;
+        const domeCurve = Math.sqrt(Math.max(0, 1 - normalizedDist * normalizedDist)); 
+
+        const pos2D = new THREE.Vector3(pixel.nx * 10, 0.02, pixel.ny * 10);
+        const rot2D = new THREE.Euler(0, 0, 0);
+
+        const jitterX = (Math.random() - 0.5) * 0.18;
+        const jitterZ = (Math.random() - 0.5) * 0.18;
+        
+        const posX3D = pixel.nx * maxCrownRadius * 2.1 + jitterX;
+        const posZ3D = pixel.ny * maxCrownRadius * 2.1 + jitterZ;
+        const tierT = normalizedDist * 4;
+        const tierF = tierT - Math.floor(tierT);
+        const posY3D = crownBaseY + crownH * (1 - normalizedDist) + tierF * 0.5 + (Math.random() - 0.5) * 0.12;
+        
+        const pos3D = new THREE.Vector3(posX3D, posY3D, posZ3D);
+        const rot3D = new THREE.Euler((Math.random() - 0.5) * 0.35, Math.random() * Math.PI, (Math.random() - 0.5) * 0.35);
+
+        leafTransforms.push({ pos3D, rot3D, pos2D, rot2D, phase: Math.random() * Math.PI * 2 });
+      });
+
+      instancedLeaves.castShadow = true;
+      instancedLeaves.receiveShadow = true;
+      qrTreeGroup.add(instancedLeaves);
+      buildChristmasDecor(crownBaseY, crownH);
+      updateLeafPositions(0);
+    }
+
+    function buildChristmasDecor(crownBaseY, crownH) {
+      xmasLights = [];
+      xmasDecor = new THREE.Group();
+      xmasDecor.name = "decor";
+      const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+      const pool = leafTransforms.filter(t => t.pos3D.y < crownBaseY + crownH - 0.7);
+
+      const ballGeo = new THREE.SphereGeometry(0.12, 14, 14);
+      const ballColors = [0xE53935, 0xFFC107, 0x1E88E5, 0xECEFF1, 0xD81B60];
+      for (let i = 0; i < 28 && pool.length; i++) {
+        const t = pool[Math.floor(Math.random() * pool.length)];
+        const ball = new THREE.Mesh(ballGeo, new THREE.MeshStandardMaterial({ color: pick(ballColors), roughness: 0.2, metalness: 0.6 }));
+        ball.position.set(t.pos3D.x * 1.07, t.pos3D.y - 0.03, t.pos3D.z * 1.07);
+        ball.castShadow = true;
+        xmasDecor.add(ball);
+      }
+
+      const bulbGeo = new THREE.SphereGeometry(0.085, 10, 10);
+      const lightColors = [0xFFEB3B, 0xFF5252, 0x64B5F6, 0xFFFFFF, 0x69F0AE];
+      for (let i = 0; i < 45 && pool.length; i++) {
+        const t = pool[Math.floor(Math.random() * pool.length)];
+        const c = pick(lightColors);
+        const mat = new THREE.MeshBasicMaterial({ color: c });
+        const bulb = new THREE.Mesh(bulbGeo, mat);
+        bulb.position.set(t.pos3D.x * 1.05, t.pos3D.y + 0.05, t.pos3D.z * 1.05);
+        xmasDecor.add(bulb);
+        xmasLights.push({ mat, mesh: bulb, base: new THREE.Color(c), phase: Math.random() * Math.PI * 2, speed: 3 + Math.random() * 4 });
+      }
+
+      const sh = new THREE.Shape();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? 0.17 : 0.4;
+        const a = Math.PI / 2 + i * Math.PI / 5;
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        if (i === 0) sh.moveTo(x, y); else sh.lineTo(x, y);
+      }
+      sh.closePath();
+      const starGeo = new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1 });
+      starGeo.translate(0, 0, -0.05);
+      xmasStar = new THREE.Mesh(starGeo, new THREE.MeshStandardMaterial({ color: 0xFFD54A, emissive: 0xFFB300, emissiveIntensity: 0.8, metalness: 0.4, roughness: 0.3 }));
+      xmasStar.position.set(0, crownBaseY + crownH + 0.35, 0);
+      xmasDecor.add(xmasStar);
+
+      // 禮物 [x, z, 盒色, 緞帶色, 大小]
+      [[2.9, 2.0, 0xC62828, 0xFFD54A, 0.55], [-3.0, 1.5, 0x1565C0, 0xFFFFFF, 0.45],
+       [1.3, -3.2, 0x2E7D32, 0xE53935, 0.5], [-1.9, -2.9, 0xFFC107, 0xC62828, 0.4]].forEach(([x, z, boxC, ribC, size]) => {
+        const g = new THREE.Group();
+        const box = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshStandardMaterial({ color: boxC, roughness: 0.5 }));
+        box.position.y = size / 2;
+        box.castShadow = true;
+        g.add(box);
+        const ribMat = new THREE.MeshStandardMaterial({ color: ribC, roughness: 0.4 });
+        const r1 = new THREE.Mesh(new THREE.BoxGeometry(size * 1.03, size * 1.03, size * 0.14), ribMat);
+        const r2 = new THREE.Mesh(new THREE.BoxGeometry(size * 0.14, size * 1.03, size * 1.03), ribMat);
+        r1.position.y = r2.position.y = size / 2;
+        g.add(r1, r2);
+        g.position.set(x, 0, z);
+        g.rotation.y = Math.random() * Math.PI;
+        g.userData.isGift = true;
+        xmasDecor.add(g);
+      });
+
+      qrTreeGroup.add(xmasDecor);
+    }
+
+    function updateLeafPositions(time) {
+      if (!instancedLeaves) return;
+      const dummy = new THREE.Object3D();
+      const p = transitionProgress;
+
+      leafTransforms.forEach((tf, i) => {
+        const windOffset = (1 - p) * Math.sin(time * 2 + tf.phase) * 0.03;
+        
+        const curPos = new THREE.Vector3().lerpVectors(tf.pos3D, tf.pos2D, p);
+        curPos.y += windOffset;
+
+        const curRot = new THREE.Euler(
+          THREE.MathUtils.lerp(tf.rot3D.x, tf.rot2D.x, p),
+          THREE.MathUtils.lerp(tf.rot3D.y, tf.rot2D.y, p) + windOffset * 0.5,
+          THREE.MathUtils.lerp(tf.rot3D.z, tf.rot2D.z, p)
+        );
+
+        dummy.position.copy(curPos);
+        dummy.rotation.copy(curRot);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        instancedLeaves.setMatrixAt(i, dummy.matrix);
+      });
+
+      instancedLeaves.instanceMatrix.needsUpdate = true;
+    }
+
+    function setSeason(seasonKey, btn) {
+      currentSeason = seasonKey;
+      customLeafColor = null;
+      
+      document.querySelectorAll('.btn-season').forEach(b => b.classList.remove('active'));
+      if(btn) btn.classList.add('active');
+
+      const seasonData = seasons[seasonKey];
+      if (scene.background) scene.background.setHex(seasonData.bg);
+      document.getElementById('colorPreview').style.background = '#' + seasonData.leaf.toString(16).padStart(6, '0');
+      document.getElementById('customColorInput').value = '#' + seasonData.leaf.toString(16).padStart(6, '0');
+
+      butterflies.forEach(b => {
+        b.leftWing.material.color.setHex(seasonData.butterfly);
+        b.rightWing.material.color.setHex(seasonData.butterfly);
+      });
+
+      let targetGeo = cherryGeo;
+      if (seasonKey === 'autumn') targetGeo = mapleGeo;
+
+      fallingLeaves.forEach(l => {
+        l.mesh.geometry = targetGeo;
+        l.mesh.material.color.setHex(seasonData.leaf);
+      });
+
+      if (qrCanvas) {
+        updateGroundTexture(qrCanvas);
+        buildTreeFromQR(qrCanvas);
+      }
+    }
+
+    function setCustomColor(colorHex) {
+      customLeafColor = colorHex;
+      document.querySelectorAll('.btn-season').forEach(b => b.classList.remove('active'));
+      document.getElementById('colorPreview').style.background = colorHex;
+
+      if (qrCanvas) {
+        updateGroundTexture(qrCanvas);
+        buildTreeFromQR(qrCanvas);
+      }
+    }
+
+    let arActive = false, arStream = null, arFacing = 'environment', arBlob = null;
+
+    async function openArStream() {
+      if (arStream) arStream.getTracks().forEach(t => t.stop());
+      arStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: arFacing } }, audio: false });
+      const v = document.getElementById('arVideo');
+      v.srcObject = arStream;
+      await v.play();
+      v.style.transform = arFacing === 'user' ? 'scaleX(-1)' : 'none';
+    }
+
+    async function startAR() {
+      if (isFlatView) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert('此瀏覽器不支援相機功能，請改用 https 網址開啟。');
+        return;
+      }
+      try {
+        await openArStream();
+      } catch (e) {
+        alert('無法開啟相機，請確認已允許相機權限。');
+        return;
+      }
+      arActive = true;
+      document.body.classList.add('ar-on');
+      scene.background = null;
+      renderer.setClearColor(0x000000, 0);
+      groundMesh.visible = false;
+    }
+
+    function stopAR() {
+      arActive = false;
+      closePreview();
+      if (arStream) arStream.getTracks().forEach(t => t.stop());
+      arStream = null;
+      document.getElementById('arVideo').srcObject = null;
+      document.body.classList.remove('ar-on');
+      scene.background = new THREE.Color(seasons[currentSeason].bg);
+      groundMesh.visible = true;
+    }
+
+    async function flipCamera() {
+      arFacing = arFacing === 'environment' ? 'user' : 'environment';
+      try { await openArStream(); } catch (e) { alert('無法切換鏡頭。'); }
+    }
+
+    function capturePhoto() {
+      const v = document.getElementById('arVideo');
+      const src = renderer.domElement;
+      const W = src.width, H = src.height;
+      renderer.render(scene, camera);
+
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+
+      if (v.videoWidth) {
+        const k = Math.max(W / v.videoWidth, H / v.videoHeight);
+        const dw = v.videoWidth * k, dh = v.videoHeight * k;
+        ctx.save();
+        if (arFacing === 'user') { ctx.translate(W, 0); ctx.scale(-1, 1); }
+        ctx.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        ctx.restore();
+      }
+      ctx.drawImage(src, 0, 0, W, H);
+
+      const fs = Math.round(W * 0.045);
+      ctx.font = 'bold ' + fs + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = fs * 0.3;
+      ctx.fillStyle = '#fff';
+      ctx.fillText('🎄 Merry Christmas 耶誕快樂', W / 2, H - fs * 1.2);
+
+      c.toBlob((blob) => {
+        arBlob = blob;
+        document.getElementById('photoImg').src = URL.createObjectURL(blob);
+        document.getElementById('photoPreview').style.display = 'flex';
+      }, 'image/png');
+    }
+
+    function closePreview() {
+      document.getElementById('photoPreview').style.display = 'none';
+    }
+
+    function savePhoto() {
+      if (!arBlob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(arBlob);
+      a.download = 'christmas-tree-' + Date.now() + '.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    async function sharePhoto() {
+      if (!arBlob) return;
+      const file = new File([arBlob], 'christmas-tree.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: '耶誕樹合照' }); } catch (e) {}
+      } else {
+        savePhoto();
+      }
+    }
+
+    function toggleView() {
+      if (arActive) return;
+      isFlatView = !isFlatView;
+      const arBtn = document.getElementById('btnAR');
+      if (arBtn) arBtn.style.display = isFlatView ? 'none' : '';
+      const btn = document.getElementById('btnView');
+      if (btn) {
+        btn.textContent = isFlatView ? '🎄 3D 視圖' : '🔍 上視圖';
+        btn.classList.toggle('flat', isFlatView);
+      }
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const time = Date.now() * 0.001;
+      if (lastRealTime === 0) lastRealTime = time;
+      const delta = time - lastRealTime;
+      lastRealTime = time;
+
+      const targetProgress = isFlatView ? 1 : 0;
+      
+      transitionProgress = THREE.MathUtils.lerp(transitionProgress, targetProgress, 0.06);
+      updateLeafPositions(time);
+      updateFallingLeaves(time);
+      updateSnowSystem(time);
+      updateAnimals(time, delta);
+
+      const showButterflies = transitionProgress < 0.5;
+
+      butterflies.forEach(b => {
+        b.group.visible = showButterflies;
+        if (!showButterflies) return;
+
+        b.angle += b.speed;
+        const flap = Math.sin(time * b.flapSpeed) * 0.7;
+        b.leftWing.rotation.y = flap + 0.1;
+        b.rightWing.rotation.y = -flap - 0.1;
+
+        const x = Math.cos(b.angle) * b.radius;
+        const z = Math.sin(b.angle) * b.radius;
+        const y = b.yBase + Math.sin(time * 2 + b.wobbleOffset) * 0.2;
+
+        b.group.position.set(x, THREE.MathUtils.lerp(y, 0.15, transitionProgress), z);
+        b.group.rotation.y = -b.angle + Math.PI / 2;
+      });
+
+      const trunk = qrTreeGroup.getObjectByName("trunk");
+      if (trunk) trunk.visible = transitionProgress < 0.8;
+      if (xmasDecor) xmasDecor.visible = transitionProgress < 0.5;
+      if (xmasDecor) {
+        const showGifts = !isFlatView && transitionProgress < 0.02;
+        xmasDecor.children.forEach(o => { if (o.userData.isGift) o.visible = showGifts; });
+      }
+      if (xmasStar) {
+        xmasStar.rotation.y = time * 1.2;
+        const ss = 1 + Math.sin(time * 3) * 0.06;
+        xmasStar.scale.set(ss, ss, ss);
+      }
+      xmasLights.forEach(l => {
+        const tw = Math.pow(0.5 + 0.5 * Math.sin(time * l.speed + l.phase), 2);
+        l.mat.color.copy(l.base).multiplyScalar(0.08 + 0.92 * tw);
+        const bs = 0.7 + 0.6 * tw;
+        l.mesh.scale.set(bs, bs, bs);
+      });
+
+      const aspect = window.innerWidth / window.innerHeight;
+      
+      let flatDistance = 12.5;
+      if (aspect < 1.0) {
+        flatDistance = (10 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))) / aspect * 1.25;
+      }
+
+      const currentDist = THREE.MathUtils.lerp(cameraDistance, flatDistance, transitionProgress);
+      const targetX = Math.sin(cameraAngleX) * Math.cos(cameraAngleY) * currentDist;
+      const targetY = Math.sin(cameraAngleY) * currentDist;
+      const targetZ = Math.cos(cameraAngleX) * Math.cos(cameraAngleY) * currentDist;
+
+      const targetFlatPos = new THREE.Vector3(0, flatDistance, 0);
+      const target3DPos = new THREE.Vector3(targetX, Math.max(1, targetY), targetZ);
+
+      const targetPos = new THREE.Vector3().lerpVectors(target3DPos, targetFlatPos, transitionProgress);
+      const targetLookAt = isFlatView ? new THREE.Vector3(0, 0, 0) : new THREE.Vector3(0, 2.2, 0);
+      
+      camera.position.lerp(targetPos, 0.08);
+      camera.lookAt(targetLookAt);
+
+      renderer.render(scene, camera);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    window.onload = initScene;
+  </script>
+</body>
+</html>

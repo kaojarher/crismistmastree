@@ -210,6 +210,41 @@
     .btn-view:hover { background: #fff; }
     .btn-view.flat { background: #C62828; border-color: #C62828; color: #fff; }
 
+    #arVideo {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; z-index: 0; display: none; background: #000;
+    }
+    .btn-ar { top: 72px; }
+    .ar-bar {
+      position: absolute; bottom: 28px; left: 0; width: 100%; z-index: 12;
+      display: none; align-items: center; justify-content: center; gap: 36px;
+    }
+    .ar-side {
+      width: 52px; height: 52px; border-radius: 50%; border: none; cursor: pointer;
+      background: rgba(0,0,0,0.5); color: #fff; font-size: 22px;
+      backdrop-filter: blur(6px);
+    }
+    .ar-shutter {
+      width: 76px; height: 76px; border-radius: 50%; cursor: pointer;
+      background: #fff; border: 5px solid rgba(255,255,255,0.5); background-clip: padding-box;
+      box-shadow: 0 0 0 3px #C62828;
+    }
+    .ar-shutter:active { transform: scale(0.92); }
+    body.ar-on .ui-bottom-container, body.ar-on .header-bar, body.ar-on #btnView, body.ar-on #btnAR { display: none; }
+    body.ar-on .ar-bar, body.ar-on #arVideo { display: flex; }
+    body.ar-on #arVideo { display: block; }
+    #photoPreview {
+      position: absolute; inset: 0; z-index: 30; display: none; flex-direction: column;
+      align-items: center; justify-content: center; gap: 16px; background: rgba(0,0,0,0.85);
+    }
+    #photoPreview img { max-width: 88%; max-height: 72%; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.5); }
+    #photoPreview .row { display: flex; gap: 10px; }
+    #photoPreview button {
+      border: none; border-radius: 14px; padding: 11px 18px; font-size: 14px; font-weight: bold;
+      background: #fff; color: #222; cursor: pointer;
+    }
+    #photoPreview button.primary { background: #C62828; color: #fff; }
+
     svg {
       fill: currentColor;
     }
@@ -228,7 +263,22 @@
     </div>
   </div>
 
+  <video id="arVideo" playsinline muted autoplay></video>
   <button class="btn-view" id="btnView" onclick="toggleView()">🔍 上視圖</button>
+  <button class="btn-view btn-ar" id="btnAR" onclick="startAR()">📷 AR 拍照</button>
+  <div class="ar-bar">
+    <button class="ar-side" title="切換前後鏡頭" onclick="flipCamera()">🔄</button>
+    <button class="ar-shutter" title="拍照" onclick="capturePhoto()"></button>
+    <button class="ar-side" title="離開 AR" onclick="stopAR()">✕</button>
+  </div>
+  <div id="photoPreview">
+    <img id="photoImg" alt="耶誕樹合照">
+    <div class="row">
+      <button class="primary" onclick="savePhoto()">💾 儲存</button>
+      <button onclick="sharePhoto()">📤 分享</button>
+      <button onclick="closePreview()">繼續拍</button>
+    </div>
+  </div>
 
   <div id="canvas-container"></div>
   <div id="qrcode-hidden"></div>
@@ -358,7 +408,7 @@
 
       camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
       
-      renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.shadowMap.enabled = true;
@@ -384,6 +434,9 @@
       createSnowSystem(400);
       createAnimals();
       setupGestureControls(container);
+      container.addEventListener('wheel', (e) => {
+        cameraDistance = Math.max(8, Math.min(28, cameraDistance + e.deltaY * 0.01));
+      }, { passive: true });
       
       qrTreeGroup = new THREE.Group();
       scene.add(qrTreeGroup);
@@ -1205,7 +1258,7 @@
       if(btn) btn.classList.add('active');
 
       const seasonData = seasons[seasonKey];
-      scene.background.setHex(seasonData.bg);
+      if (scene.background) scene.background.setHex(seasonData.bg);
       document.getElementById('colorPreview').style.background = '#' + seasonData.leaf.toString(16).padStart(6, '0');
       document.getElementById('customColorInput').value = '#' + seasonData.leaf.toString(16).padStart(6, '0');
 
@@ -1239,8 +1292,118 @@
       }
     }
 
+    let arActive = false, arStream = null, arFacing = 'environment', arBlob = null;
+
+    async function openArStream() {
+      if (arStream) arStream.getTracks().forEach(t => t.stop());
+      arStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: arFacing } }, audio: false });
+      const v = document.getElementById('arVideo');
+      v.srcObject = arStream;
+      await v.play();
+      v.style.transform = arFacing === 'user' ? 'scaleX(-1)' : 'none';
+    }
+
+    async function startAR() {
+      if (isFlatView) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert('此瀏覽器不支援相機功能，請改用 https 網址開啟。');
+        return;
+      }
+      try {
+        await openArStream();
+      } catch (e) {
+        alert('無法開啟相機，請確認已允許相機權限。');
+        return;
+      }
+      arActive = true;
+      document.body.classList.add('ar-on');
+      scene.background = null;
+      renderer.setClearColor(0x000000, 0);
+      groundMesh.visible = false;
+    }
+
+    function stopAR() {
+      arActive = false;
+      closePreview();
+      if (arStream) arStream.getTracks().forEach(t => t.stop());
+      arStream = null;
+      document.getElementById('arVideo').srcObject = null;
+      document.body.classList.remove('ar-on');
+      scene.background = new THREE.Color(seasons[currentSeason].bg);
+      groundMesh.visible = true;
+    }
+
+    async function flipCamera() {
+      arFacing = arFacing === 'environment' ? 'user' : 'environment';
+      try { await openArStream(); } catch (e) { alert('無法切換鏡頭。'); }
+    }
+
+    function capturePhoto() {
+      const v = document.getElementById('arVideo');
+      const src = renderer.domElement;
+      const W = src.width, H = src.height;
+      renderer.render(scene, camera);
+
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+
+      if (v.videoWidth) {
+        const k = Math.max(W / v.videoWidth, H / v.videoHeight);
+        const dw = v.videoWidth * k, dh = v.videoHeight * k;
+        ctx.save();
+        if (arFacing === 'user') { ctx.translate(W, 0); ctx.scale(-1, 1); }
+        ctx.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        ctx.restore();
+      }
+      ctx.drawImage(src, 0, 0, W, H);
+
+      const fs = Math.round(W * 0.045);
+      ctx.font = 'bold ' + fs + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = fs * 0.3;
+      ctx.fillStyle = '#fff';
+      ctx.fillText('🎄 Merry Christmas 耶誕快樂', W / 2, H - fs * 1.2);
+
+      c.toBlob((blob) => {
+        arBlob = blob;
+        document.getElementById('photoImg').src = URL.createObjectURL(blob);
+        document.getElementById('photoPreview').style.display = 'flex';
+      }, 'image/png');
+    }
+
+    function closePreview() {
+      document.getElementById('photoPreview').style.display = 'none';
+    }
+
+    function savePhoto() {
+      if (!arBlob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(arBlob);
+      a.download = 'christmas-tree-' + Date.now() + '.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    async function sharePhoto() {
+      if (!arBlob) return;
+      const file = new File([arBlob], 'christmas-tree.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: '耶誕樹合照' }); } catch (e) {}
+      } else {
+        savePhoto();
+      }
+    }
+
     function toggleView() {
+      if (arActive) return;
       isFlatView = !isFlatView;
+      const arBtn = document.getElementById('btnAR');
+      if (arBtn) arBtn.style.display = isFlatView ? 'none' : '';
       const btn = document.getElementById('btnView');
       if (btn) {
         btn.textContent = isFlatView ? '🎄 3D 視圖' : '🔍 上視圖';
